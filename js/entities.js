@@ -592,7 +592,13 @@ export class Pickup {
   remove() {
     this.alive = false;
     this.game.scene.remove(this.group);
-    if (this.beam) this.game.scene.remove(this.beam);
+    if (this.beam) { this.game.scene.remove(this.beam); this.beam.material.dispose(); }
+    // free GPU memory: card icon texture, materials and the one-off frame/shine geometry
+    const shared = new Set([cardGeo, heartGeo]);
+    this.group.traverse((o) => {
+      if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
+      for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); }
+    });
   }
 }
 
@@ -663,7 +669,7 @@ export class Telegraph {
     if (this.t >= this.time) {
       const g = this.game;
       g.scene.remove(this.mesh, this.inner);
-      this.mesh.geometry.dispose(); this.inner.geometry.dispose();
+      this.mesh.geometry.dispose(); this.inner.geometry.dispose(); this.mesh.material.dispose(); this.inner.material.dispose();
       g.addEffect(new Column(g, this.pos, this.color, this.radius));
       const boss = g.boss;
       for (const p of g.players) {
@@ -691,7 +697,7 @@ export class Column {
     const k = this.t / 0.5;
     this.mesh.material.opacity = 0.8 * (1 - k);
     this.mesh.scale.set(1 - k * 0.6, 1, 1 - k * 0.6);
-    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); return false; }
+    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); return false; }
     return true;
   }
 }
@@ -722,7 +728,7 @@ export class Shockwave {
         }
       }
     }
-    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); return false; }
+    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); return false; }
     return true;
   }
 }
@@ -742,7 +748,7 @@ export class Burst {
     const r = Math.max(0.1, k * this.radius);
     this.mesh.scale.set(r, r, 1);
     this.mesh.material.opacity = 0.9 * (1 - k);
-    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); return false; }
+    if (k >= 1) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); return false; }
     return true;
   }
 }
@@ -757,7 +763,7 @@ export class Bolt {
   }
   update(dt) {
     this.t += dt;
-    if (this.t > 0.2) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); return false; }
+    if (this.t > 0.2) { this.game.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); return false; }
     return true;
   }
 }

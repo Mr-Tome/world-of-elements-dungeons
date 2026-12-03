@@ -358,38 +358,58 @@ export class UI {
     v.querySelector('.s-ranged img').src = cardIcon(p.loadout.ranged);
   }
 
+  // Write a style/text value only when it changed. Rewriting the HUD every frame forces the
+  // browser to re-layout and repaint it on top of the 3D view, which is costly on the Pi's GPU.
+  setStyle(el, prop, val) {
+    const key = `_s_${prop}`;
+    if (el[key] !== val) { el[key] = val; el.style[prop] = val; }
+  }
+  setText(el, val) {
+    if (el._t !== val) { el._t = val; el.textContent = val; }
+  }
+
   updateHUD() {
     const g = this.game;
     for (const p of g.players) {
       const v = $(`#pview${p.index}`);
+      if (!v._hud) {
+        const q = (s) => v.querySelector(s);
+        v._hud = { fill: q('.pv-hp .fill'), hpText: q('.pv-hp span'), cdA: q('.s-ability .cd'), cdM: q('.s-melee .cd'), cdR: q('.s-ranged .cd'),
+          hurt: q('.pv-hurt'), down: q('.pv-down'), needle: q('.needle'), cdist: q('.cdist') };
+      }
+      const h = v._hud;
       const pct = Math.max(0, p.hp / p.maxHp);
-      v.querySelector('.pv-hp .fill').style.width = `${pct * 100}%`;
-      v.querySelector('.pv-hp .fill').style.background = pct > 0.5 ? '#3ad65a' : pct > 0.25 ? '#ffc020' : '#ff3a3a';
-      v.querySelector('.pv-hp span').textContent = `${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`;
-      const cdf = (t, max) => `${Math.max(0, Math.min(1, t / max)) * 100}%`;
-      v.querySelector('.s-ability .cd').style.height = cdf(p.abilityT, p.heroStats.cd);
-      v.querySelector('.s-melee .cd').style.height = cdf(p.meleeT, p.meleeStats.cd);
-      v.querySelector('.s-ranged .cd').style.height = cdf(p.rangedT, p.rangedStats.cd);
-      v.querySelector('.pv-hurt').style.opacity = p.hurtT > 0 ? Math.min(1, p.hurtT * 3) : (p.alive && p.hp / p.maxHp < 0.25 ? 0.35 : 0);
-      const down = v.querySelector('.pv-down');
+      // scaleX instead of width: animates on the compositor with no layout
+      this.setStyle(h.fill, 'transform', `scaleX(${pct.toFixed(3)})`);
+      this.setStyle(h.fill, 'background', pct > 0.5 ? '#3ad65a' : pct > 0.25 ? '#ffc020' : '#ff3a3a');
+      this.setText(h.hpText, `${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`);
+      const cdf = (t, max) => `scaleY(${(Math.max(0, Math.min(1, t / max))).toFixed(2)})`;
+      this.setStyle(h.cdA, 'transform', cdf(p.abilityT, p.heroStats.cd));
+      this.setStyle(h.cdM, 'transform', cdf(p.meleeT, p.meleeStats.cd));
+      this.setStyle(h.cdR, 'transform', cdf(p.rangedT, p.rangedStats.cd));
+      // red damage vignette: quantised so it only changes a few times per hit, hidden entirely at 0
+      const hurt = p.hurtT > 0 ? Math.min(1, p.hurtT * 3) : (p.alive && p.hp / p.maxHp < 0.25 ? 0.35 : 0);
+      const hq = Math.round(hurt * 10) / 10;
+      this.setStyle(h.hurt, 'opacity', String(hq));
+      this.setStyle(h.hurt, 'visibility', hq > 0 ? 'visible' : 'hidden');
       if (!p.alive) {
-        down.style.display = 'flex';
-        down.textContent = Number.isFinite(p.respawnT) ? `Knocked out! Back in ${Math.ceil(p.respawnT)}...` : 'Knocked out! No lives left — cheer on your partner!';
-      } else down.style.display = 'none';
+        this.setStyle(h.down, 'display', 'flex');
+        this.setText(h.down, Number.isFinite(p.respawnT) ? `Knocked out! Back in ${Math.ceil(p.respawnT)}...` : 'Knocked out! No lives left — cheer on your partner!');
+      } else this.setStyle(h.down, 'display', 'none');
       // compass toward the boss arena
       const dx = g.arena.x - p.pos.x, dz = g.arena.z - p.pos.z;
       const dist = Math.hypot(dx, dz);
       const ang = Math.atan2(-dx, -dz) - p.yaw;
-      v.querySelector('.needle').style.transform = `rotate(${-ang}rad)`;
-      v.querySelector('.cdist').textContent = dist < g.arenaR ? 'Boss arena!' : `Boss ${Math.round(dist)}m`;
+      this.setStyle(h.needle, 'transform', `rotate(${(-ang).toFixed(2)}rad)`);
+      this.setText(h.cdist, dist < g.arenaR ? 'Boss arena!' : `Boss ${Math.round(dist)}m`);
     }
-    $('#topbar .lives').textContent = `Lives: ${g.lives}   ·   Mobs: ${g.kills}`;
+    this.setText($('#topbar .lives'), `Lives: ${g.lives}   ·   Mobs: ${g.kills}`);
     const b = g.boss;
     const bb = $('#bossbar');
     if (b && b.awake && b.alive) {
       bb.classList.remove('hidden');
-      bb.querySelector('.bname').textContent = b.def.name;
-      bb.querySelector('.bfill').style.width = `${Math.max(0, b.hp / b.maxHp) * 100}%`;
+      this.setText(bb.querySelector('.bname'), b.def.name);
+      this.setStyle(bb.querySelector('.bfill'), 'width', `${(Math.max(0, b.hp / b.maxHp) * 100).toFixed(1)}%`);
     } else bb.classList.add('hidden');
   }
 
